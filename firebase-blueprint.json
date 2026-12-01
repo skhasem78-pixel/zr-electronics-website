@@ -1,0 +1,237 @@
+{
+  "entities": {
+    "BusinessSection": {
+      "title": "BusinessSection",
+      "description": "Dynamic business division section displayed on the public website and managed in the Admin Panel.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "categories": {
+          "type": "array",
+          "description": "Bounded list of category names (max 20) inside this business section."
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "categories",
+        "isPublished",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CatalogProduct": {
+      "title": "CatalogProduct",
+      "description": "Product or service item belonging to a BusinessSection, with optional compressed real photo.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "price": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "photoDataUrl": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "sectionId",
+        "category",
+        "name",
+        "price",
+        "details",
+        "photoDataUrl",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomerInquiry": {
+      "title": "CustomerInquiry",
+      "description": "Customer requirement submission routed to a specific BusinessSection. Strictly private to Admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectionName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 25,
+          "pattern": "^[+0-9\\s()\\-]{7,25}$"
+        },
+        "requirement": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "sectionId",
+        "sectionName",
+        "customerName",
+        "phone",
+        "requirement",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminSettings": {
+      "title": "AdminSettings",
+      "description": "Stores salted SHA-256 hash of the Admin Panel PIN.",
+      "type": "object",
+      "properties": {
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["pinHash", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin UID registry.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/BusinessSection" },
+      "description": "Published business sections visible publicly; unpublished and writes restricted to Admin."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/CatalogProduct" },
+      "description": "Published products visible publicly; unpublished and writes restricted to Admin."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/CustomerInquiry" },
+      "description": "Customer inquiries; public create allowed with strict schema validation, read/update/delete strictly Admin-only."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSettings" },
+      "description": "Admin PIN hash configuration; strictly Admin-only."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin UID allowlist; read-only for existing Admins, client writes disabled."
+    }
+  }
+}

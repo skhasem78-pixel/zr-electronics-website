@@ -1,0 +1,6 @@
+{
+  "name": "জেড আর ইলেকট্রনিক্স (ZR Electronics)",
+  "description": "Electronics Sales, Hardware Repair & Digital Software Solutions in Barasat, West Bengal — including custom mobile & web applications such as Fleet Ledger.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

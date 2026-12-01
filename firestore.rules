@@ -1,0 +1,199 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        (
+          request.auth.token.email == 'ranitelecom78@gmail.com' ||
+          request.auth.token.email == 'skhasem78@gmail.com' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isKnownSection(sectionId) {
+      return isValidId(sectionId) && (
+        sectionId in ['electronics-sales-repair', 'custom-apps-development'] ||
+        exists(/databases/$(database)/documents/sections/$(sectionId))
+      );
+    }
+
+    // Entity Validation Helpers (No existing() or diff() inside helpers)
+    function isValidSection(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'description', 'categories', 'isPublished', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'description', 'categories', 'isPublished', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.categories is list && data.categories.size() <= 20 &&
+        (data.categories.size() == 0 || (data.categories[0] is string && data.categories[0].size() >= 1 && data.categories[0].size() <= 80)) &&
+        data.isPublished is bool &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'id', 'sectionId', 'category', 'name', 'price', 'details', 'photoDataUrl', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sectionId', 'category', 'name', 'price', 'details', 'photoDataUrl', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.sectionId) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.price is string && data.price.size() <= 40 &&
+        data.details is string && data.details.size() <= 1000 &&
+        data.photoDataUrl is string && data.photoDataUrl.size() <= 350000 &&
+        data.isPublished is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'id', 'sectionId', 'sectionName', 'customerName', 'phone', 'requirement', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sectionId', 'sectionName', 'customerName', 'phone', 'requirement', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.sectionId) &&
+        data.sectionName is string && data.sectionName.size() >= 2 && data.sectionName.size() <= 120 &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25 &&
+        data.phone.matches('^[+0-9\\s()\\-]{7,25}$') &&
+        data.requirement is string && data.requirement.size() >= 3 && data.requirement.size() <= 1500 &&
+        data.status is string && data.status in ['Pending', 'Completed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSettings(data) {
+      return data.keys().hasAll(['pinHash', 'updatedAt']) &&
+        data.keys().hasOnly(['pinHash', 'updatedAt']) &&
+        data.pinHash is string && data.pinHash.size() == 64 && data.pinHash.matches('^[a-f0-9]{64}$') &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Business Sections
+    match /sections/{sectionId} {
+      allow get: if isValidId(sectionId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(sectionId) &&
+        isValidSection(incoming()) &&
+        incoming().id == sectionId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(sectionId) &&
+        isValidSection(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'categories', 'isPublished', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(sectionId);
+    }
+
+    // 2. Catalog Products
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().id == productId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isKnownSection(incoming().sectionId);
+      allow update: if isAdmin() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().sectionId == existing().sectionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'category', 'name', 'price', 'details', 'photoDataUrl', 'isPublished', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // 3. Customer Inquiries (Strictly PII-isolated: public create only, Admin-only read/update/delete)
+    match /inquiries/{inquiryId} {
+      allow get: if isAdmin() && isValidId(inquiryId);
+      allow list: if isAdmin();
+      allow create: if isValidId(inquiryId) &&
+        isValidInquiry(incoming()) &&
+        incoming().id == inquiryId &&
+        incoming().status == 'Pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isKnownSection(incoming().sectionId);
+      allow update: if isAdmin() &&
+        isValidId(inquiryId) &&
+        isValidInquiry(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().sectionId == existing().sectionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // 4. Admin PIN Settings
+    match /settings/{settingId} {
+      allow get: if isAdmin() && settingId == 'admin';
+      allow list: if false;
+      allow create: if isAdmin() &&
+        settingId == 'admin' &&
+        isValidAdminSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        settingId == 'admin' &&
+        isValidAdminSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['pinHash', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 5. Admin Registry
+    match /admins/{adminId} {
+      allow get: if isAdmin() && isValidId(adminId);
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}
